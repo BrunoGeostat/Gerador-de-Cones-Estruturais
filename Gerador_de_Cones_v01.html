@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Gerador de Cones a partir de core angles</title>
+    <style>
+      :root {
+        --bg-color: #0e1116;     /* fundo principal */
+        --card-color: #1a1f27;    /* caixas e fieldsets */
+        --text-color: #e0e6f0;    /* texto padrão */
+        --muted-color: #9aa4b5;   /* texto secundário */
+        --accent-color: #6ca0d7;   /* azul-claro principal */
+        --border-color: #2a303b;   /* bordas discretas */
+        --input-bg: #141820;     /* fundo dos inputs */
+      }
+  
+      body {
+        font-family: system-ui, Segoe UI, Roboto, Helvetica, Arial;
+        max-width: 1100px;
+        margin: 12px auto;
+        padding: 14px;
+        background: var(--bg-color);
+        color: var(--text-color);
+      }
+  
+      h1 {
+        font-size: 1.4rem;
+        margin-bottom: 8px;
+        color: var(--accent-color);
+      }
+  
+      fieldset {
+        background: var(--card-color);
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        margin-top: 12px;
+        padding: 10px 14px;
+      }
+  
+      legend {
+        color: var(--accent-color);
+        font-weight: bold;
+      }
+  
+      label {
+        display: block;
+        margin-top: 8px;
+      }
+  
+      input, select, button, textarea {
+        width: 100%;
+        padding: 8px;
+        margin-top: 6px;
+        box-sizing: border-box;
+        background: var(--input-bg);
+        color: var(--text-color);
+        border: 1px solid var(--border-color);
+        border-radius: 6px;
+        font-size: 0.95rem;
+      }
+  
+      input:focus, select:focus, textarea:focus {
+        outline: none;
+        border-color: var(--accent-color);
+      }
+  
+      button {
+        background: var(--accent-color);
+        color: #fff;
+        border: none;
+        cursor: pointer;
+        font-weight: bold;
+        border-radius: 6px;
+        transition: background 0.1s ease;
+      }
+  
+      button:hover {
+        background: #3284ff;
+      }
+  
+      .row {
+        display: flex;
+        gap: 8px;
+      }
+  
+      .row > * {
+        flex: 1;
+      }
+  
+      small {
+        color: var(--muted-color);
+      }
+  
+      pre {
+        background: #000;
+        color: #00ffff;
+        padding: 8px;
+        overflow: auto;
+        max-height: 260px;
+        border-radius: 6px;
+        border: 1px solid var(--border-color);
+      }
+  
+      .mapping {
+        background: var(--input-bg);
+        border: 1px solid var(--border-color);
+        padding: 8px;
+        margin-top: 8px;
+        border-radius: 6px;
+      }
+      
+      .mapping-content {
+          max-height: 500px;
+          overflow: hidden;
+          transition: max-height 0.3s ease-out;
+      }
+      .mapping-content.collapsed {
+          max-height: 0;
+          padding: 0;
+          border: none;
+          margin: 0;
+      }
+      .mapping-confirmation {
+        display: none;
+        margin-top: 8px;
+        padding: 8px;
+        background: #5a94bb; /* Green for confirmation */
+        border-radius: 6px;
+      }
+      .mapping-confirmation.visible {
+        display: block;
+      }
+  
+      .hint {
+        background: #18202a;
+        border-left: 4-px solid var(--accent-color);
+        padding: 8px;
+        margin-top: 8px;
+        border-radius: 4px;
+        color: var(--muted-color);
+      }
+  
+      .flex-between {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+      }
+  
+      .muted {
+        color: var(--muted-color);
+        font-size: 0.9rem;
+      }
+  
+      a {
+        color: var(--accent-color);
+        text-decoration: none;
+      }
+  
+      a:hover {
+        text-decoration: underline;
+      }
+    </style>
+  </head> 
+<body>
+  <h1>Gerador de Cones Estruturais</h1>
+  <p class="muted">Unidades: <strong>Metros</strong>; Ângulos: <strong>Graus</strong>.<br>
+  Método de desurvey: <strong>Spherical Arc approximation</strong>.<br>Dip positivo: Down</p>
+
+  <div class="hint">
+    <strong>Observações/Orientações:</strong>
+    <ul>
+      <li>Após o upload de cada arquivo (COLLAR, SURVEY e STRUCTURE) <strong>confira cada coluna</strong> para certificar que a seleção automática sugerida está de acordo. Caso não esteja, basta selecionar
+        manualmente a partir da lista.</li>
+      <li>Sugetão de <strong>Geratriz</strong>: entre 3 e 6 metros.</li>
+      <li>Faça a exportação default do SURVEY do Leapfrog <Strong>(sem marcar a opção de inverter o dip)</Strong> </li>
+      <li>O número de faces do cone é diretamente proporcional ao tempo de processamento. <strong>(18 é um bom número)</strong></li>
+    </ul>
+  </div>
+
+  <fieldset>
+    <legend><strong>1) Faça upload dos CSVs (separados por vírgula)</strong></legend>
+    <label>Collar CSV — colunas mínimas: HoleID, X, Y, Z
+      <input id="fileCollar" type="file" accept=".csv" />
+    </label>
+    <div id="mapCollar" class="mapping" style="display:none"></div>
+    <div id="mapCollar-confirm" class="mapping-confirmation">✅ Mapeamento de Collar confirmado.</div>
+
+    <label>Survey CSV — colunas mínimas: HoleID, Depth, Azim, Dip
+      <input id="fileSurvey" type="file" accept=".csv" />
+    </label>
+    <div id="mapSurvey" class="mapping" style="display:none"></div>
+    <div id="mapSurvey-confirm" class="mapping-confirmation">✅ Mapeamento de Survey confirmado.</div>
+
+    <label>Core angle CSV — colunas mínimas: HoleID, Depth, Structure, CoreAngle
+      <input id="fileCore" type="file" accept=".csv" />
+    </label>
+    <div id="mapCore" class="mapping" style="display:none"></div>
+    <div id="mapCore-confirm" class="mapping-confirmation">✅ Mapeamento de Core Angle confirmado.</div>
+
+    <div style="margin-top:8px" class=" check-group">
+      <label><input type="checkbox" id="onlyHolesWithCore" checked /> Processar apenas furos com medidas em core_angle (recomendado)</label>
+    </div>
+    <style>
+      .check-group {
+        display: flex;
+      }
+      .check-group label {
+        display: inline-flex;  /* radio + texto na mesma linha */
+        align-items: center;   /* alinhamento vertical */
+        white-space: nowrap;   /* impede quebra de texto */
+        cursor: pointer;
+        color: #d1d5db;     /* (opcional) texto claro para modo escuro */
+      }
+
+      .radio-group-vertical input[type="radio"] {
+        margin-right: 20px;    /* espaçamento entre botão e texto */
+        accent-color: #3b82f6;  /* azul claro (em navegadores modernos) */
+        transform: scale(1.1);
+      }
+    </style>
+  </fieldset>
+
+  <fieldset>
+    <legend><strong>2) Parâmetros</strong></legend>
+    <div class="row">
+      <label>Geratriz (slant) fixa (m)
+        <input id="slant" type="number" step="0.01" value="5" />
+      </label>
+      <label>Nº de faces (segmentos) do cone
+        <input id="segments" type="number" value="18" min="6" max="256" />
+      </label>
+    </div>
+    <label>Passo de integração (m)
+      <input id="step" type="number" value="10" step="1" />
+    </label>
+    <label>Convenção Azimute/Dip
+      <select id="convention">
+        <option value="N0">Azimute 0 = Norte (horário), dip positivo para baixo</option><br>
+        <option value="X0">Azimute 0 = +X (anti-horário), dip positivo para cima</option>
+      </select>
+    </label>
+    
+  </fieldset>
+
+  <fieldset>
+    <legend><strong>3) Cores/Opções de Salvamento</strong></legend>
+    <small>Mapa de cor: <code>(Structure:ColorIndex)</code> separado por vírgula (ex.: Vein:1,Fault:3)</small>
+    <textarea id="colorMap" rows="3" placeholder="Opcional: Vein:1,Fault:3"></textarea>
+
+    <div style="margin-top:1px" class="radio-group-vertical">
+      <label>
+        <input type="radio" name="saveMode" value="download" checked>
+        Download automático (pasta padrão do navegador)
+      </label>
+      <label>
+        <input type="radio" name="saveMode" value="picker"> 
+        Escolher local
+      </label>
+    </div>
+      
+    <style>
+      .radio-group-vertical {
+      display: flex;
+      flex-direction: column; /* coloca as labels em coluna */
+      align-items: flex-start; /* garante alinhamento à esquerda */
+      gap: 4px;        /* espaço entre as opções */
+      width: 100%;       /* ocupa toda a largura do fieldset */
+      text-align: left;    /* força alinhamento do texto à esquerda */
+      margin-top: 4px;
+      }
+
+      .radio-group-vertical label {
+      display: inline-flex;  /* radio + texto na mesma linha */
+      align-items: center;   /* alinhamento vertical */
+      white-space: nowrap;   /* impede quebra de texto */
+      cursor: pointer;     /* permite clicar no texto */
+      }
+
+      .radio-group-vertical input[type="radio"] {
+      margin-right: 6px;     /* espaçamento entre botão e texto */
+      accent-color: #0a3073;  /* radio color*/
+      transform: scale(1.1);
+      }
+    </style>
+
+  </fieldset>
+
+  <div class="flex-between" style="margin-top:10px">
+    <div style="flex:1">
+      <button id="btnGenerate">Gerar DXF</button>
+    </div>
+    <div style="width:260px;text-align:right">
+      <button id="btnPreview">Mostrar relatório</button>
+    </div>
+  </div>
+
+  
+
+  <h3>Log</h3>
+  <pre id="log">Aguardando arquivos...</pre>
+
+  <script>
+  // simple CSV parser for comma-separated files (handles quoted fields)
+  function parseCSVComma(text){
+    const lines = text.replace(/\r/g,'').split('\n').filter(l=>l.trim().length);
+    const header = lines.shift().split(',').map(h=>h.trim());
+    const rows = lines.map(l=>{
+      const parts = []; let cur=''; let inQ=false; for(let i=0;i<l.length;i++){ const ch=l[i]; if(ch==='"'){ inQ=!inQ; continue;} if(ch===',' && !inQ){ parts.push(cur); cur=''; } else cur+=ch; } parts.push(cur);
+      const obj = {}; for(let i=0;i<header.length;i++) obj[header[i]] = (parts[i]||'').trim(); return obj;
+    });
+    return {header, rows};
+  }
+
+  const el = id => document.getElementById(id);
+  function log(s){ el('log').textContent += '\n' + s; }
+  function resetLog(){ el('log').textContent = ''; }
+
+  let parsedCollar=null, parsedSurvey=null, parsedCore=null;
+
+  // suggestions for automatic selection
+  const suggestions = {
+    HoleID: ['HoleID','holeid','hole_id','id','NAME','Hole','HOLE_ID'],
+    X: ['X','Easting','EAST','E','X_COLLAR','X_COORD', 'LESTE'],
+    Y: ['Y','Northing','NORTH','NORTE','N','Y_COLLAR','Y_COORD'],
+    Z: ['Z','Elevation','Z_COLLAR','ALT','ELEV', 'COTA'],
+    Depth: ['Depth','DEPTH','Depth_m','From','MD','depth', 'LENGTH'],
+    Azim: ['Azim','Azimuth','AZIMUTH','Bearing','Az', 'Azimute'],
+    Dip: ['Dip','DIP','Inclination','INC'],
+    Structure: ['Structure','STRUCTURE','Type','TYPE','Feature','Structure_Type'],
+    CoreAngle: ['CoreAngle','Core_Angle','Angle','CORE_ANGLE','COREANGLE']
+  };
+
+  function bestMatch(headers, candidates){
+    const low = headers.map(h=>h.toLowerCase());
+    for(const c of candidates){ const idx = low.indexOf(c.toLowerCase()); if(idx>=0) return headers[idx]; }
+    return headers[0] || '';
+  }
+  
+  function makeMapUI(containerId, csvObj, mappingKeys){
+    const headers = csvObj.header;
+    const cont = el(containerId); cont.innerHTML = '';
+    
+    // Add a div to hold the collapsable content
+    const contentDiv = document.createElement('div');
+    contentDiv.className = 'mapping-content';
+    cont.appendChild(contentDiv);
+
+    const grid = document.createElement('div'); grid.style.display='grid'; grid.style.gridTemplateColumns='1fr 1fr'; grid.style.gap='8px';
+    mappingKeys.forEach(k=>{
+      const lbl = document.createElement('label'); lbl.textContent = k + ':';
+      const sel = document.createElement('select'); sel.id = containerId + '_map_' + k;
+      headers.forEach(h=>{ const o = document.createElement('option'); o.value=h; o.textContent=h; sel.appendChild(o); });
+      // try auto-select
+      if(suggestions[k]){ const pick = bestMatch(headers, suggestions[k]); sel.value = pick; }
+      lbl.appendChild(sel); grid.appendChild(lbl);
+    });
+    contentDiv.appendChild(grid);
+    const info = document.createElement('div'); info.style.marginTop='8px'; info.className='muted'; info.textContent = 'Exemplo (primeira linha): ' + headers.join(', ');
+    contentDiv.appendChild(info);
+
+    const btn = document.createElement('button');
+    btn.type='button';
+    btn.textContent='Confirmar mapeamento';
+    btn.style.marginTop='8px';
+    btn.addEventListener('click', ()=>{
+      // lock selects and hide
+      contentDiv.classList.add('collapsed');
+      btn.style.display = 'none'; // Hide the button
+      el(containerId + '-confirm').classList.add('visible');
+      log('Mapeamento confirmado para ' + containerId);
+    });
+    cont.appendChild(btn);
+    cont.style.display='block';
+    
+    // Reset confirmation message visibility when a new file is loaded
+    el(containerId + '-confirm').classList.remove('visible');
+  }
+
+  el('fileCollar').addEventListener('change', async ()=>{
+    resetLog(); try{ const t = await el('fileCollar').files[0].text(); parsedCollar = parseCSVComma(t); makeMapUI('mapCollar', parsedCollar, ['HoleID','X','Y','Z']); log('Collar carregado: ' + parsedCollar.rows.length + ' linhas.'); }catch(e){ log('Erro ao ler collar: '+e.message); }
+  });
+  el('fileSurvey').addEventListener('change', async ()=>{
+    resetLog(); try{ const t = await el('fileSurvey').files[0].text(); parsedSurvey = parseCSVComma(t); makeMapUI('mapSurvey', parsedSurvey, ['HoleID','Depth','Azim','Dip']); log('Survey carregado: ' + parsedSurvey.rows.length + ' linhas.'); }catch(e){ log('Erro ao ler survey: '+e.message); }
+  });
+  el('fileCore').addEventListener('change', async ()=>{
+    resetLog(); try{ const t = await el('fileCore').files[0].text(); parsedCore = parseCSVComma(t); makeMapUI('mapCore', parsedCore, ['HoleID','Depth','Structure','CoreAngle']); log('Core_angle carregado: ' + parsedCore.rows.length + ' linhas.'); }catch(e){ log('Erro ao ler core: '+e.message); }
+  });
+
+  // geometry helpers (same as before)
+  function deg2rad(d){ return d*Math.PI/180; }
+  function azDipToVector(az, dip, convention){ const az_r = deg2rad(az); const dip_r = deg2rad(dip); let dx,dy,dz; if(convention==='N0'){ const theta = deg2rad(90 - az); dx = Math.cos(dip_r) * Math.cos(theta); dy = Math.cos(dip_r) * Math.sin(theta); dz = Math.sin(dip_r); } else { const theta = az_r; dx = Math.cos(dip_r) * Math.cos(theta); dy = Math.cos(dip_r) * Math.sin(theta); dz = Math.sin(dip_r); } return [dx, dy, -dz]; }
+  function vecLen(v){ return Math.hypot(v[0],v[1],v[2]); }
+  function normalize(v){ const n = vecLen(v)||1; return [v[0]/n, v[1]/n, v[2]/n]; }
+  function dot(a,b){ return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]; }
+  function cross(a,b){ return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]; }
+  function slerp(a,b,t){ const cosTheta = Math.max(-1, Math.min(1, dot(a,b))); const theta = Math.acos(cosTheta); if(Math.abs(theta) < 1e-6) return a.slice(); const sinTheta = Math.sin(theta); const w1 = Math.sin((1-t)*theta)/sinTheta; const w2 = Math.sin(t*theta)/sinTheta; return [a[0]*w1 + b[0]*w2, a[1]*w1 + b[1]*w2, a[2]*w1 + b[2]*w2]; }
+
+  function buildTraceSpherical(collarRows, surveyRows, holeSet, mapping, step){
+    const collars = {};
+    collarRows.forEach(r=>{ const hid = r[mapping.HoleID] || r['HoleID']; collars[String(hid)] = {X: parseFloat(r[mapping.X]), Y: parseFloat(r[mapping.Y]), Z: parseFloat(r[mapping.Z])}; });
+    const sv = {};
+    surveyRows.forEach(r=>{ const hid = String(r[mapping.S_HoleID]||r[mapping.HoleID]||r['HoleID']); if(holeSet && !holeSet.has(hid)) return; if(!sv[hid]) sv[hid]=[]; sv[hid].push({Depth: parseFloat(r[mapping.Depth]), Azim: parseFloat(r[mapping.Azim]), Dip: parseFloat(r[mapping.Dip])}); });
+    Object.keys(sv).forEach(h=> sv[h].sort((a,b)=>a.Depth-b.Depth));
+    const traces = {};
+    for(const hid in sv){ const stations = sv[hid]; const c = collars[hid]; if(!c) continue; let pts = []; let prevPos = {Depth:0, X:c.X, Y:c.Y, Z:c.Z}; for(let i=0;i<stations.length-1;i++){ const a = stations[i]; const b = stations[i+1]; const dd = b.Depth - a.Depth; if(dd<=0) continue; const dirA = normalize(azDipToVector(a.Azim, a.Dip, document.getElementById('convention').value)); const dirB = normalize(azDipToVector(b.Azim, b.Dip, document.getElementById('convention').value)); const nSteps = Math.max(1, Math.ceil(dd/step)); for(let s=1;s<=nSteps;s++){ const t = s/nSteps; const dir = normalize(slerp(dirA, dirB, t)); const ds = dd / nSteps; prevPos = { Depth: a.Depth + t*(b.Depth - a.Depth), X: prevPos.X + dir[0]*ds, Y: prevPos.Y + dir[1]*ds, Z: prevPos.Z + dir[2]*ds }; pts.push(Object.assign({}, prevPos)); } }
+      if(pts.length===0 && stations.length>0){ const first = stations[0]; const dir = normalize(azDipToVector(first.Azim, first.Dip, document.getElementById('convention').value)); pts.push({Depth: first.Depth, X: c.X + dir[0]*first.Depth, Y: c.Y + dir[1]*first.Depth, Z: c.Z + dir[2]*first.Depth}); }
+      traces[hid] = pts;
+    }
+    return traces;
+  }
+
+  function findPointOnTrace(trace, depth){ if(!trace||trace.length===0) return null; for(let i=0;i<trace.length-1;i++){ const a = trace[i], b = trace[i+1]; if(depth>=a.Depth && depth<=b.Depth){ const t=(depth-a.Depth)/(b.Depth-a.Depth||1); return {X: a.X + t*(b.X-a.X), Y: a.Y + t*(b.Y-a.Y), Z: a.Z + t*(b.Z-a.Z), dir: normalize([b.X-a.X, b.Y-a.Y, b.Z-a.Z])}; } } const last = trace[trace.length-1]; const prev = trace[trace.length-2]||last; return {X:last.X,Y:last.Y,Z:last.Z, dir: normalize([last.X-prev.X, last.Y-prev.Y, last.Z-prev.Z])}; }
+
+  function orthonormalBasis(direction){ const d = normalize(direction); const up = Math.abs(d[2])<0.9 ? [0,0,1] : [0,1,0]; let u = cross(up,d); let nu = vecLen(u)||1; u = [u[0]/nu,u[1]/nu,u[2]/nu]; const v = cross(d,u); return {u,v,d}; }
+
+  function makeConeMeshFixedSlant(center, dirVec, slant, segments, semiAngle){ const s = slant; const r = s * Math.sin(semiAngle); const h = s * Math.cos(semiAngle); const apex=[center.X,center.Y,center.Z]; const base=[center.X+dirVec[0]*h, center.Y+dirVec[1]*h, center.Z+dirVec[2]*h]; const basis=orthonormalBasis(dirVec); const verts=[apex]; for(let i=0;i<segments;i++){ const th=2*Math.PI*i/segments; const x=base[0]+r*(Math.cos(th)*basis.u[0]+Math.sin(th)*basis.v[0]); const y=base[1]+r*(Math.cos(th)*basis.u[1]+Math.sin(th)*basis.v[1]); const z=base[2]+r*(Math.cos(th)*basis.u[2]+Math.sin(th)*basis.v[2]); verts.push([x,y,z]); } const faces=[]; for(let i=1;i<=segments;i++){ const b=i; const c = i%segments + 1; faces.push([0,b,c]); } return {verts,faces,r,h}; }
+
+  function sanitizeLayer(name){ return String(name||'UNKN').replace(/[^A-Za-z0-9_\-]/g,'_').slice(0,31); }
+
+  function generateDXF(conesByHole, traces, layers){ const lines=[]; const g=(c,v)=>{ lines.push(String(c)); lines.push(String(v)); };
+    g(0,'SECTION'); g(2,'HEADER'); g(9,'$ACADVER'); g(1,'AC1021'); g(0,'ENDSEC');
+    g(0,'SECTION'); g(2,'TABLES'); g(0,'TABLE'); g(2,'LAYER'); g(70,0);
+    for(const ln in layers){ g(0,'LAYER'); g(2,ln); g(70,0); g(62,layers[ln]); g(6,'CONTINUOUS'); }
+    g(0,'ENDTAB'); g(0,'ENDSEC');
+    g(0,'SECTION'); g(2,'ENTITIES');
+    for(const h in traces){ const pts = traces[h]; if(!pts || pts.length<1) continue; g(0,'POLYLINE'); g(8,'0'); g(66,1); g(70,8); for(const p of pts){ g(0,'VERTEX'); g(8,'0'); g(10,p.X); g(20,p.Y); g(30,p.Z); } g(0,'SEQEND'); }
+    for(const h in conesByHole){ const list = conesByHole[h]; for(const item of list){ const mesh = item.mesh; const layer = item.layer || 'UNKN'; const color = item.color || 7; for(const f of mesh.faces){ const A = mesh.verts[f[0]]; const B = mesh.verts[f[1]]; const C = mesh.verts[f[2]]; g(0,'3DFACE'); g(8,layer); g(62,color); g(10,A[0]); g(20,A[1]); g(30,A[2]); g(11,B[0]); g(21,B[1]); g(31,B[2]); g(12,C[0]); g(22,C[1]); g(32,C[2]); g(13,C[0]); g(23,C[1]); g(33,C[2]); } } }
+    g(0,'ENDSEC'); g(0,'EOF'); return lines.join('\r\n'); }
+
+  async function saveBlob(blob, filename){ const mode = document.querySelector('input[name="saveMode"]:checked').value; if(mode==='picker' && window.showSaveFilePicker){ try{ const handle = await window.showSaveFilePicker({suggestedName: filename, types:[{description:'DXF', accept:{'application/dxf':['.dxf']}}]}); const writable = await handle.createWritable(); await writable.write(blob); await writable.close(); log('Salvo: '+filename); return; }catch(e){ log('Picker cancelado — usando download.'); } } const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=filename; a.click(); URL.revokeObjectURL(url); log('Download iniciado: '+filename); }
+
+  document.getElementById('btnPreview').addEventListener('click', ()=>{ resetLog(); if(!parsedCollar||!parsedSurvey||!parsedCore){ log('Carregue os 3 arquivos primeiro.'); return; } log('Collar: '+parsedCollar.rows.length+' linhas'); log('Survey: '+parsedSurvey.rows.length+' linhas'); log('Core: '+parsedCore.rows.length+' linhas'); });
+
+  document.getElementById('btnGenerate').addEventListener('click', async ()=>{
+    resetLog(); try{
+      if(!parsedCollar||!parsedSurvey||!parsedCore){ log('Carregue os 3 arquivos antes.'); return; }
+      log('Mapeando colunas...');
+      function getMap(container, key){ const elSel = document.getElementById(container + '_map_' + key); if(elSel) return elSel.value; // try to auto-detect
+        const hdrs = (container==='mapCollar' ? parsedCollar.header : container==='mapSurvey' ? parsedSurvey.header : parsedCore.header);
+        // heuristics
+        const cand = suggestions[key]||[]; return bestMatch(hdrs, cand);
+      }
+      const collarMap = { HoleID: getMap('mapCollar','HoleID'), X: getMap('mapCollar','X'), Y: getMap('mapCollar','Y'), Z: getMap('mapCollar','Z') };
+      const surveyMap = { HoleID: getMap('mapSurvey','HoleID'), Depth: getMap('mapSurvey','Depth'), Azim: getMap('mapSurvey','Azim'), Dip: getMap('mapSurvey','Dip') };
+      const coreMap = { HoleID: getMap('mapCore','HoleID'), Depth: getMap('mapCore','Depth'), Structure: getMap('mapCore','Structure'), CoreAngle: getMap('mapCore','CoreAngle') };
+
+      log('Mappings: Collar['+Object.values(collarMap).join(',')+'] Survey['+Object.values(surveyMap).join(',')+'] Core['+Object.values(coreMap).join(',')+']');
+
+      const holeSet = new Set(parsedCore.rows.map(r=>String(r[coreMap.HoleID]||r['HoleID']||'').trim()).filter(x=>x));
+      log('Furos com core_angle: '+holeSet.size);
+      const onlySelected = document.getElementById('onlyHolesWithCore').checked;
+      const collarRows = parsedCollar.rows.filter(r=>{ if(!onlySelected) return true; return holeSet.has(String(r[collarMap.HoleID]||r['HoleID']||'').trim()); });
+      const surveyRows = parsedSurvey.rows.filter(r=>{ if(!onlySelected) return true; return holeSet.has(String(r[surveyMap.HoleID]||r['HoleID']||'').trim()); });
+      const coreRows = parsedCore.rows.filter(r=> holeSet.has(String(r[coreMap.HoleID]||r['HoleID']||'').trim()) );
+      log('Usando collars:'+collarRows.length+' surveys:'+surveyRows.length+' cores:'+coreRows.length);
+
+      const mapping = { C_HoleID: coreMap.HoleID||'HoleID', Depth: surveyMap.Depth||'Depth', Azim: surveyMap.Azim||'Azim', Dip: surveyMap.Dip||'Dip', S_HoleID: surveyMap.HoleID||'HoleID', HoleID: collarMap.HoleID||'HoleID', X: collarMap.X||'X', Y: collarMap.Y||'Y', Z: collarMap.Z||'Z' };
+      const step = parseFloat(el('step').value) || 1;
+      const traces = buildTraceSpherical(collarRows, surveyRows, onlySelected?holeSet:null, mapping, step);
+      log('Traces construídos: ' + Object.keys(traces).length);
+
+      const cmap = {}; const cmapText = el('colorMap').value.trim(); if(cmapText){ cmapText.split(',').map(s=>s.trim()).filter(Boolean).forEach(p=>{ const [k,v]=p.split(':').map(x=>x.trim()); if(k && v) cmap[k]=parseInt(v); }); }
+
+      const segments = Math.max(6, parseInt(el('segments').value||24));
+      const slant = Math.max(0.01, parseFloat(el('slant').value) || 5);
+
+      const coreByHole = {};
+      coreRows.forEach(r=>{ const hid = String(r[coreMap.HoleID]||r['HoleID']||'').trim(); if(!coreByHole[hid]) coreByHole[hid]=[]; coreByHole[hid].push(r); });
+
+      const conesByHole = {};
+      const layers = {};
+      const manifest = [];
+      for(const hid in coreByHole){ const trace = traces[hid]; if(!trace){ log('Sem trace para '+hid+' — pulando'); continue; } conesByHole[hid]=[]; for(const rr of coreByHole[hid]){ const depth = parseFloat(rr[coreMap.Depth]||rr['Depth']||rr['depth']); const coreA = parseFloat(rr[coreMap.CoreAngle]||rr['CoreAngle']||rr['angle']) || 0; const structName = rr[coreMap.Structure]||rr['Structure']||'UNKN'; const pt = findPointOnTrace(trace, depth); if(!pt) continue; const semi = deg2rad(Math.abs(coreA)); const mesh = makeConeMeshFixedSlant(pt, pt.dir.length?pt.dir:[0,0,1], slant, segments, semi); const layer = sanitizeLayer(structName); const color = cmap[structName] || (layers[layer]!==undefined ? layers[layer] : (7 + Object.keys(layers).length % 240)); layers[layer]=color; conesByHole[hid].push({mesh, layer, color, structure:structName, depth, coreA}); manifest.push({HoleID:hid, Depth:depth, Structure:structName, CoreAngle:coreA, Layer:layer, Color:color}); } }
+
+      if(Object.keys(conesByHole).length===0){ log('Nenhum cone gerado — verifique mapeamentos.'); return; }
+
+      const dataAtual = new Date();
+
+      const ano = dataAtual.getFullYear(); // Obtém o ano
+      const mes = dataAtual.getMonth() + 1; // Obtém o mês (0-11, por isso somamos 1)
+      const dia = dataAtual.getDate(); // Obtém o dia do mê
+
+      const dataHora = `${ano}${mes}${dia}`;
+
+      const dxfText = generateDXF(conesByHole, traces, layers);
+      const blob = new Blob([dxfText], {type:'application/dxf'});
+      await saveBlob(blob, 'Cones_' + dataHora + '.dxf');
+
+      let csv = 'HoleID,Depth,Structure,CoreAngle,Layer,Color\n'; manifest.forEach(m=>{ csv+=[m.HoleID,m.Depth,String(m.Structure).replace(/,/g,' '),m.CoreAngle,m.Layer,m.Color].join(',')+'\n'; });
+      await saveBlob(new Blob([csv],{type:'text/csv'}), 'core_angle_manifest.csv');
+
+      log('Concluído — DXF + manifest gerados.');
+    }catch(err){ log('Erro: '+(err.message||err)); console.error(err); }
+  });
+
+  </script>
+</body>
+</html>
